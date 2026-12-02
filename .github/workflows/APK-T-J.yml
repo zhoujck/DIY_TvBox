@@ -30,7 +30,7 @@ jobs:
         run: |
           cd takagen99
           chmod +x gradlew
-          ./gradlew assembleNormalRelease --no-daemon
+          ./gradlew :app:assembleArm64GenericNormalRelease :app:assembleArmeabiGenericNormalRelease --no-daemon
 
       - name: Upload App To Artifact
         uses: actions/upload-artifact@v4
