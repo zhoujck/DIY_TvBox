@@ -1,0 +1,33 @@
+name: DIY APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone Project
+        run: git clone -b main --depth=1 https://github.com/zhoujck/takagen99.git
+
+      - name: DIY
+        run: bash diy-T-J.sh
+
+      - name: Use JDK 17
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Build With Gradle
+        run: |
+          cd takagen99
+          chmod +x gradlew
+          ./gradlew assembleNormalRelease --no-daemon
+
+      - name: Upload App To Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 糖果tv
+          path: takagen99/app/build/outputs/apk/**/*.apk
