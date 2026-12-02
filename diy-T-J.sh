@@ -1,66 +1,132 @@
 #!/bin/bash
+# 在 DIY_TvBox 仓库根目录执行。先把 takagen99 克隆到同级目录，再运行本脚本。
+set -euo pipefail
 
-#获取目录
-CURRENT_DIR=$(cd $(dirname $0); pwd)
-num=$(find $CURRENT_DIR -name gradlew  | awk -F"/" '{print NF-1}'| head -1)
-DIR=$(find $CURRENT_DIR -name gradlew  | cut -d \/ -f$num | head -1)
-cd $DIR
+CURRENT_DIR=$(cd "$(dirname "$0")" && pwd)
+REPO="$CURRENT_DIR/takagen99"
 
-# 签名
-signingConfigs='ICAgIHNpZ25pbmdDb25maWdzIHtcCiAgICAgICAgaWYgKHByb2plY3QuaGFzUHJvcGVydHkoIlJFTEVBU0VfU1RPUkVfRklMRSIpKSB7XAogICAgICAgICAgICBteUNvbmZpZyB7XAogICAgICAgICAgICAgICAgc3RvcmVGaWxlIGZpbGUoUkVMRUFTRV9TVE9SRV9GSUxFKVwKICAgICAgICAgICAgICAgIHN0b3JlUGFzc3dvcmQgUkVMRUFTRV9TVE9SRV9QQVNTV09SRFwKICAgICAgICAgICAgICAgIGtleUFsaWFzIFJFTEVBU0VfS0VZX0FMSUFTXAogICAgICAgICAgICAgICAga2V5UGFzc3dvcmQgUkVMRUFTRV9LRVlfUEFTU1dPUkRcCiAgICAgICAgICAgICAgICB2MVNpZ25pbmdFbmFibGVkIHRydWVcCiAgICAgICAgICAgICAgICB2MlNpZ25pbmdFbmFibGVkIHRydWVcCiAgICAgICAgICAgICAgICBlbmFibGVWM1NpZ25pbmcgPSB0cnVlXAogICAgICAgICAgICAgICAgZW5hYmxlVjRTaWduaW5nID0gdHJ1ZVwKICAgICAgICAgICAgfVwKICAgICAgICB9XAogICAgfVwKXA=='
-signingConfig='ICAgICAgICAgICAgaWYgKHByb2plY3QuaGFzUHJvcGVydHkoIlJFTEVBU0VfU1RPUkVfRklMRSIpKSB7XAogICAgICAgICAgICAgICAgc2lnbmluZ0NvbmZpZyBzaWduaW5nQ29uZmlncy5teUNvbmZpZ1wKICAgICAgICAgICAgfVwK'
-signingConfigs="$(echo "$signingConfigs" |base64 -d )"
-signingConfig="$(echo "$signingConfig" |base64 -d )"
-sed -i -e "/defaultConfig {/i\\$signingConfigs " -e "/debug {/a\\$signingConfig " -e "/release {/a\\$signingConfig " $CURRENT_DIR/$DIR/app/build.gradle
-cp -f $CURRENT_DIR/DIY/TVBoxOSC.jks $CURRENT_DIR/$DIR/app/TVBoxOSC.jks
-cp -f $CURRENT_DIR/DIY/TVBoxOSC.jks $CURRENT_DIR/$DIR/TVBoxOSC.jks
-echo "" >>$CURRENT_DIR/$DIR/gradle.properties
-echo "RELEASE_STORE_FILE=./TVBoxOSC.jks" >>$CURRENT_DIR/$DIR/gradle.properties
-echo "RELEASE_KEY_ALIAS=TVBoxOSC" >>$CURRENT_DIR/$DIR/gradle.properties
-echo "RELEASE_STORE_PASSWORD=TVBoxOSC" >>$CURRENT_DIR/$DIR/gradle.properties
-echo "RELEASE_KEY_PASSWORD=TVBoxOSC" >>$CURRENT_DIR/$DIR/gradle.properties
+if [[ ! -f "$REPO/gradlew" ]]; then
+  echo "找不到 $REPO/gradlew。请先在仓库根目录执行：" >&2
+  echo "  git clone -b main --depth=1 https://github.com/zhoujck/takagen99.git" >&2
+  exit 1
+fi
 
-#名称修改
-sed -i 's/TVBox/糖果影视/g' $CURRENT_DIR/$DIR/app/src/main/res/values-zh/strings.xml
-sed -i 's/TVBox/糖果影视/g' $CURRENT_DIR/$DIR/app/src/main/res/values/strings.xml
-sed -i 's#"app_source"><#"app_source">https://framagit.org/zhoujck/config/-/raw/master/box<#g' $CURRENT_DIR/$DIR/app/src/main/res/values-zh/strings.xml
+python3 - "$REPO" "$CURRENT_DIR" << 'PY'
+import sys
+from pathlib import Path
 
-#包名修改为西瓜视频
-sed -i 's/com.github.tvbox.osc.tk/com.ss.android.article.video/g' $CURRENT_DIR/$DIR/app/build.gradle
+repo = Path(sys.argv[1])
+root = Path(sys.argv[2])
 
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
 
-#图标修改
-mv $CURRENT_DIR/DIY/app_icon.png $CURRENT_DIR/$DIR/app/src/main/res/drawable/app_icon.png
-sed -i 's/app_banner/app_icon/g' $CURRENT_DIR/$DIR/app/src/main/AndroidManifest.xml
+def write(path: Path, text: str) -> None:
+    path.write_text(text, encoding="utf-8")
 
-#背景修改
-#mv $CURRENT_DIR/DIY/app_bg_black.png $CURRENT_DIR/$DIR/app/src/main/res/drawable/app_bg.png
+def strip_marked_block(text: str, marker: str) -> str:
+    start = text.find(marker)
+    if start < 0:
+        return text
+    brace = text.find("{", start)
+    if brace < 0:
+        raise SystemExit(f"找不到 {marker} 对应的大括号")
+    depth = 0
+    for i in range(brace, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[:start] + text[i + 1 :]
+    raise SystemExit(f"无法匹配 {marker} 的结束括号")
 
-# 主页UI调整 恢复老版；默认多行显示
-#cp $CURRENT_DIR/DIY/T/fragment_user.xml $CURRENT_DIR/$DIR/app/src/main/res/layout/fragment_user.xml
+def ensure_build_tools(text: str) -> str:
+    if "buildToolsVersion" in text:
+        return text.replace("buildToolsVersion '30.0.3'", "buildToolsVersion '34.0.0'")
+    needle = "compileSdk 34"
+    if needle not in text:
+        raise SystemExit("找不到 compileSdk 34，无法写入 buildToolsVersion")
+    return text.replace(needle, needle + "\n    buildToolsVersion '34.0.0'", 1)
 
-# 主页增加每日一言/去除部分图标
-#cp $CURRENT_DIR/DIY/T/ApiConfig.java $CURRENT_DIR/$DIR/app/src/main/java/com/github/tvbox/osc/api/ApiConfig.java
-#cp $CURRENT_DIR/DIY/T/activity_home.xml $CURRENT_DIR/$DIR/app/src/main/res/layout/activity_home.xml
-#cp $CURRENT_DIR/DIY/T/HomeActivity.java $CURRENT_DIR/$DIR/app/src/main/java/com/github/tvbox/osc/ui/activity/HomeActivity.java
+for rel in (
+    "app/src/main/res/values/strings.xml",
+    "app/src/main/res/values-zh/strings.xml",
+):
+    path = repo / rel
+    write(path, read(path).replace("TVBox", "糖果影视"))
 
-# 默认设置修改
-#cp $CURRENT_DIR/DIY/T/App.java $CURRENT_DIR/$DIR/app/src/main/java/com/github/tvbox/osc/base/App.java 
+zh = repo / "app/src/main/res/values-zh/strings.xml"
+zh_text = read(zh)
+old = '"app_source"><'
+new = '"app_source">https://gitee.com/zhoujck/tv/raw/master/box<'
+if old not in zh_text and "gitee.com/zhoujck/tv/raw/master/box" not in zh_text:
+    raise SystemExit("values-zh/strings.xml 里没有 app_source 占位")
+write(zh, zh_text.replace(old, new, 1))
 
-# 取消首页从通知栏位置布置
-#cp $CURRENT_DIR/DIY/T/BaseActivity.java $CURRENT_DIR/$DIR/app/src/main/java/com/github/tvbox/osc/base/BaseActivity.java 
+icon = root / "DIY/app_icon.png"
+if icon.is_file():
+    (repo / "app/src/main/res/drawable/app_icon.png").write_bytes(icon.read_bytes())
 
-# 直播添加epg112114支持
-#cp $CURRENT_DIR/DIY/T/LivePlayActivity.java $CURRENT_DIR/$DIR/app/src/main/java/com/github/tvbox/osc/ui/activity/LivePlayActivity.java
+manifest = repo / "app/src/main/AndroidManifest.xml"
+write(manifest, read(manifest).replace("app_banner", "app_icon"))
 
-# 搜索改为爱奇艺热词，支持首字母联想
-#cp $CURRENT_DIR/DIY/T/SearchActivity.java $CURRENT_DIR/$DIR/app/src/main/java/com/github/tvbox/osc/ui/activity/SearchActivity.java
+pyramid = repo / "pyramid/build.gradle"
+pyramid_text = "".join(
+    line
+    for line in read(pyramid).splitlines(keepends=True)
+    if "com.chaquo.python" not in line and "python.srcDirs" not in line
+)
+pyramid_text = strip_marked_block(pyramid_text, "python {")
+write(pyramid, ensure_build_tools(pyramid_text))
 
-#长按倍速修改为2
-#sed -i 's/3.0/2.0/g' $CURRENT_DIR/$DIR/app/src/main/java/com/github/tvbox/osc/player/controller/VodController.java
+for rel in ("app/build.gradle", "quickjs/build.gradle"):
+    path = repo / rel
+    write(path, ensure_build_tools(read(path)))
 
-#FongMi的jar支持
-echo "" >>$CURRENT_DIR/$DIR/app/proguard-rules.pro
-echo "-keep class com.google.gson.**{*;}" >>$CURRENT_DIR/$DIR/app/proguard-rules.pro
+keystore = root / "DIY/TVBoxOSC.jks"
+app_gradle = repo / "app/build.gradle"
+app_text = read(app_gradle)
+if keystore.is_file() and "signingConfigs" not in app_text:
+    (repo / "app/TVBoxOSC.jks").write_bytes(keystore.read_bytes())
+    props = repo / "gradle.properties"
+    current = read(props)
+    if "RELEASE_STORE_FILE=" not in current:
+        write(
+            props,
+            current
+            + "\nRELEASE_STORE_FILE=./TVBoxOSC.jks\n"
+            + "RELEASE_KEY_ALIAS=TVBoxOSC\n"
+            + "RELEASE_STORE_PASSWORD=TVBoxOSC\n"
+            + "RELEASE_KEY_PASSWORD=TVBoxOSC\n",
+        )
+    signing = """
+    signingConfigs {
+        if (project.hasProperty("RELEASE_STORE_FILE")) {
+            myConfig {
+                storeFile file(RELEASE_STORE_FILE)
+                storePassword RELEASE_STORE_PASSWORD
+                keyAlias RELEASE_KEY_ALIAS
+                keyPassword RELEASE_KEY_PASSWORD
+                v1SigningEnabled true
+                v2SigningEnabled true
+                enableV3Signing true
+                enableV4Signing true
+            }
+        }
+    }
 
-echo 'DIY end'
+"""
+    app_text = app_text.replace("    defaultConfig {", signing + "    defaultConfig {", 1)
+    app_text = app_text.replace(
+        "        release {",
+        "        release {\n"
+        "            if (project.hasProperty(\"RELEASE_STORE_FILE\")) {\n"
+        "                signingConfig signingConfigs.myConfig\n"
+        "            }",
+        1,
+    )
+    write(app_gradle, app_text)
+
+print("DIY end")
+PY
