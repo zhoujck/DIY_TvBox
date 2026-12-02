@@ -43,11 +43,11 @@ def strip_marked_block(text: str, marker: str) -> str:
 
 def ensure_build_tools(text: str) -> str:
     if "buildToolsVersion" in text:
-        return text.replace("buildToolsVersion '30.0.3'", "buildToolsVersion '34.0.0'")
+        return text.replace("buildToolsVersion '30.0.3'", "buildToolsVersion '30.0.3'")
     needle = "compileSdk 34"
     if needle not in text:
         raise SystemExit("找不到 compileSdk 34，无法写入 buildToolsVersion")
-    return text.replace(needle, needle + "\n    buildToolsVersion '34.0.0'", 1)
+    return text.replace(needle, needle + "\n    buildToolsVersion '30.0.3'", 1)
 
 for rel in (
     "app/src/main/res/values/strings.xml",
