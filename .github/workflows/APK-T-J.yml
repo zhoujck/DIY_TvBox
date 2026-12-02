@@ -21,7 +21,10 @@ jobs:
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
 
       - name: Install Build-Tools
-        run: sdkmanager "build-tools;30.0.3"
+        run: |
+          SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "build-tools;30.0.3"
 
       - name: Build With Gradle
         run: |
