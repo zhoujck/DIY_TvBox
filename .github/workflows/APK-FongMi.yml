@@ -39,16 +39,17 @@ jobs:
           echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
           MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          mkdir -p "$SDK/licenses"
+          printf '%s\n' "8933bad161af4178b1185d1a37fbf41ea5269c55" "d56f5187479451eabf01fb78af6dfcb131a6481e" "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK/licenses/android-sdk-license"
           yes | "$MANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
           set +e
-          "$MANAGER" --sdk_root="$SDK" --install "platforms;android-37" "build-tools;37.0.0" "cmake;3.22.1" > "$RUNNER_TEMP/sdk.log" 2>&1
+          "$MANAGER" --sdk_root="$SDK" --install "platforms;android-36" "build-tools;36.1.0" "cmake;3.22.1" "ndk;27.3.13750724" > "$RUNNER_TEMP/sdk.log" 2>&1
           code=$?
-          tail -n 50 "$RUNNER_TEMP/sdk.log"
+          tr '\r' '\n' < "$RUNNER_TEMP/sdk.log" | sed '/^$/d' | tail -n 40
           if [ "$code" -ne 0 ]; then
-            echo "::error::$(tail -n 8 "$RUNNER_TEMP/sdk.log" | tr '\n' ' ')"
+            echo "::error::$(tr '\r' '\n' < "$RUNNER_TEMP/sdk.log" | sed '/^$/d' | tail -n 8 | tr '\n' ' ')"
             exit "$code"
           fi
-          "$MANAGER" --sdk_root="$SDK" --install "ndk;28.2.13676358" || "$MANAGER" --sdk_root="$SDK" --install "ndk;27.2.12479018" || true
 
       - name: Configure signing
         run: |
@@ -59,6 +60,11 @@ jobs:
             if [ -n "$SDK" ]; then printf 'sdk.dir=%s\n' "$SDK"; fi
           } > TV/local.properties
           sed -i 's/Xmx2048m/Xmx4096m/' TV/gradle.properties
+          sed -i \
+            -e 's/compileSdk = "37"/compileSdk = "36"/' \
+            -e 's/targetSdk = "37"/targetSdk = "36"/' \
+            -e 's/buildTools = "37.0.0"/buildTools = "36.1.0"/' \
+            TV/gradle/libs.versions.toml
 
       - name: Build leanback release
         working-directory: TV
