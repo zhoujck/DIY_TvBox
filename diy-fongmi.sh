@@ -19,3 +19,5 @@ fi
 
 cp -a "$OVERLAY/." "$REPO/"
 echo "已用 DIY/fongmi 覆盖 FongMi 原文件"
+
+python3 "$CURRENT_DIR/DIY/bundle_quickjs.py" "$REPO"
