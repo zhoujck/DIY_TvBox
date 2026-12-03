@@ -6,6 +6,13 @@ from pathlib import Path
 
 repo = Path(sys.argv[1])
 
+# runtime-release.aar 里才有 libquickjs-wrapper.so。只依赖 Java 包时界面会显示已安装，调用时找不到原生库。
+native = repo / "quickjs/libs/runtime-release.aar"
+if not native.is_file():
+    raise SystemExit(f"找不到 {native}")
+libs = repo / "app/libs"
+libs.mkdir(parents=True, exist_ok=True)
+(libs / "quickjs-runtime.aar").write_bytes(native.read_bytes())
 
 def replace(path: Path, old: str, new: str) -> None:
     text = path.read_text(encoding="utf-8")
