@@ -10,7 +10,7 @@ on:
       - ".github/workflows/APK-FongMi.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: apk-fongmi
@@ -455,9 +455,44 @@ jobs:
             exit "$code"
           fi
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: fongmi
-          path: TV/app/build/outputs/apk/**/*.apk
-          if-no-files-found: error
+      - name: Publish APK to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          found=0
+          while IFS= read -r apk; do
+            [ -n "$apk" ] || continue
+            case "$apk" in
+              *mobile*arm64-v8a*) name="mobile-arm64.apk" ;;
+              *mobile*armeabi-v7a*) name="mobile-armeabi.apk" ;;
+              *leanback*arm64-v8a*) name="leanback-arm64.apk" ;;
+              *leanback*armeabi-v7a*) name="leanback-armeabi.apk" ;;
+              *) name="$(basename "$apk")" ;;
+            esac
+            cp "$apk" "dist/$name"
+            found=1
+          done < <(find TV/app/build/outputs/apk -type f -name '*.apk' | sort)
+          if [ "$found" -ne 1 ]; then
+            echo "::error::No APK files were produced"
+            exit 1
+          fi
+          ls -lh dist
+          tag="fongmi"
+          notes=$'可直接下载的安装包，不用解压。\n\n- leanback-arm64.apk：电视版，64 位\n- leanback-armeabi.apk：电视版，32 位\n- mobile-arm64.apk：手机版，64 位\n- mobile-armeabi.apk：手机版，32 位'
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/*.apk --clobber
+            gh release edit "$tag" --title "FongMi" --notes "$notes" --latest
+          else
+            gh release create "$tag" dist/*.apk --title "FongMi" --notes "$notes" --latest
+          fi
+          {
+            echo "### 安装包"
+            echo
+            for apk in dist/*.apk; do
+              name="$(basename "$apk")"
+              echo "- [$name](https://github.com/${REPO}/releases/download/${tag}/${name})"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
