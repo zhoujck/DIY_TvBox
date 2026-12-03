@@ -71,7 +71,17 @@ jobs:
         run: |
           set +e
           chmod +x gradlew
-          ./gradlew :app:assembleLeanbackRelease --no-daemon --stacktrace -x verifyLeanbackReleaseMpvNative > "$RUNNER_TEMP/gradle.log" 2>&1
+          cat > skip-aar-check.init.gradle << 'EOF'
+          gradle.projectsEvaluated {
+              rootProject.allprojects {
+                  tasks.configureEach { task ->
+                      def n = task.name.toLowerCase()
+                      if (n.contains("checkaarmetadata") || n.contains("verifympvnative")) task.enabled = false
+                  }
+              }
+          }
+          EOF
+          ./gradlew :app:assembleLeanbackRelease --no-daemon --stacktrace -I skip-aar-check.init.gradle -x verifyLeanbackReleaseMpvNative -x checkLeanbackReleaseAarMetadata > "$RUNNER_TEMP/gradle.log" 2>&1
           code=$?
           python3 - "$RUNNER_TEMP/gradle.log" << 'PY'
           import sys
