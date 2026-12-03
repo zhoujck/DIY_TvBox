@@ -38,7 +38,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: media3-aars
-          key: media3-aars-v1-${{ env.MEDIA3_REF }}-${{ env.MEDIA3_ASS_REF }}-${{ env.MEDIA3_SHIMS_REF }}
+          key: media3-aars-v2-${{ env.MEDIA3_REF }}-${{ env.MEDIA3_ASS_REF }}-${{ env.MEDIA3_SHIMS_REF }}
 
       - name: Use saved Media3 libraries
         if: steps.media3-cache.outputs.cache-hit == 'true'
@@ -234,6 +234,10 @@ jobs:
       - name: Install Media3 private-API shims
         if: steps.media3-cache.outputs.cache-hit != 'true'
         run: python3 ciwei/scripts/media3-stubs/install.py --media3 media3 --media3-ass media3-ass
+
+      - name: Add playback APIs missing from this Media3 pin
+        if: steps.media3-cache.outputs.cache-hit != 'true'
+        run: python3 DIY/media3-extra/patch.py media3
 
       - name: Pre-download the Media3 Gradle distribution
         if: steps.media3-cache.outputs.cache-hit != 'true'
