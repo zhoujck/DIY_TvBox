@@ -73,9 +73,20 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleLeanbackRelease --no-daemon --stacktrace > "$RUNNER_TEMP/gradle.log" 2>&1
           code=$?
-          tail -n 80 "$RUNNER_TEMP/gradle.log"
+          python3 - "$RUNNER_TEMP/gradle.log" << 'PY'
+          import sys
+          text = open(sys.argv[1], errors="replace").read().replace("\r", "\n")
+          start = text.rfind("What went wrong")
+          if start < 0:
+              start = text.rfind("FAILURE:")
+          if start < 0:
+              start = max(0, len(text) - 1500)
+          snippet = " ".join(text[start:start + 1800].split())
+          print(snippet[:1500])
+          open("/tmp/gradle-error.txt", "w", encoding="utf-8").write(snippet[:1500])
+          PY
           if [ "$code" -ne 0 ]; then
-            echo "::error::$(tail -n 12 "$RUNNER_TEMP/gradle.log" | tr '\n' ' ')"
+            echo "::error title=Gradle::$(cat /tmp/gradle-error.txt)"
             exit "$code"
           fi
 
