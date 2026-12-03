@@ -38,7 +38,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: media3-aars
-          key: media3-aars-v2-${{ env.MEDIA3_REF }}-${{ env.MEDIA3_ASS_REF }}-${{ env.MEDIA3_SHIMS_REF }}
+          key: media3-aars-v3-${{ env.MEDIA3_REF }}-${{ env.MEDIA3_ASS_REF }}-${{ env.MEDIA3_SHIMS_REF }}
 
       - name: Use saved Media3 libraries
         if: steps.media3-cache.outputs.cache-hit == 'true'
@@ -237,7 +237,7 @@ jobs:
 
       - name: Add playback APIs missing from this Media3 pin
         if: steps.media3-cache.outputs.cache-hit != 'true'
-        run: python3 DIY/media3-extra/patch.py media3
+        run: python3 DIY/media3-extra/patch.py media3 media3-ass
 
       - name: Pre-download the Media3 Gradle distribution
         if: steps.media3-cache.outputs.cache-hit != 'true'
@@ -350,8 +350,8 @@ jobs:
               start = text.rfind("FAILURE:")
           if start < 0:
               start = max(0, len(text) - 1500)
-          snippet = " ".join(text[start:start + 1800].split())
-          open("/tmp/gradle-error.txt", "w", encoding="utf-8").write(snippet[:1500])
+          snippet = " ".join(text[start:start + 6000].split())
+          open("/tmp/gradle-error.txt", "w", encoding="utf-8").write(snippet[:4000])
           PY
             echo "::error title=Media3::$(cat /tmp/gradle-error.txt)"
             exit "$code"
@@ -397,8 +397,8 @@ jobs:
               start = text.rfind("FAILURE:")
           if start < 0:
               start = max(0, len(text) - 1500)
-          snippet = " ".join(text[start:start + 1800].split())
-          open("/tmp/gradle-error.txt", "w", encoding="utf-8").write(snippet[:1500])
+          snippet = " ".join(text[start:start + 6000].split())
+          open("/tmp/gradle-error.txt", "w", encoding="utf-8").write(snippet[:4000])
           PY
             echo "::error title=libass::$(cat /tmp/gradle-error.txt)"
             exit "$code"
@@ -444,9 +444,9 @@ jobs:
               start = text.rfind("FAILURE:")
           if start < 0:
               start = max(0, len(text) - 1500)
-          snippet = " ".join(text[start:start + 1800].split())
+          snippet = " ".join(text[start:start + 6000].split())
           print(snippet[:1500])
-          open("/tmp/gradle-error.txt", "w", encoding="utf-8").write(snippet[:1500])
+          open("/tmp/gradle-error.txt", "w", encoding="utf-8").write(snippet[:4000])
           PY
           if [ "$code" -ne 0 ]; then
             echo "::error title=Gradle::$(cat /tmp/gradle-error.txt)"
