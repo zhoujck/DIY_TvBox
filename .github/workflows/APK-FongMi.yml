@@ -20,6 +20,10 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 180
+    env:
+      MEDIA3_REF: 3c2cbe8ac742c2fe15eff52f03eeb3b1b648848d
+      MEDIA3_ASS_REF: 9dae39e9689ee305c83f94bd11cf3bcecb9d6171
+      MEDIA3_SHIMS_REF: 953331b008e53a64e8710728d4cbc2e3ef53d8f3
     steps:
       - uses: actions/checkout@v4
 
@@ -28,6 +32,25 @@ jobs:
 
       - name: Replace upstream files
         run: bash diy-fongmi.sh TV
+
+      - name: Restore compiled Media3 libraries
+        id: media3-cache
+        uses: actions/cache@v4
+        with:
+          path: media3-aars
+          key: media3-aars-v1-${{ env.MEDIA3_REF }}-${{ env.MEDIA3_ASS_REF }}-${{ env.MEDIA3_SHIMS_REF }}
+
+      - name: Use saved Media3 libraries
+        if: steps.media3-cache.outputs.cache-hit == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p TV/app/libs
+          cp -a media3-aars/. TV/app/libs/
+          test -f TV/app/libs/lib-ui-release.aar
+          test -f TV/app/libs/lib-mpvplayer-release.aar
+          test -f TV/app/libs/lib-decoder-ffmpeg-release.aar
+          test -f TV/app/libs/lib-exoplayer-libass-release.aar
+          find TV/app/libs -maxdepth 1 -type f -name 'lib-*-release.aar' -print | sort
 
       - uses: actions/setup-java@v4
         with:
@@ -72,43 +95,49 @@ jobs:
           fi
 
       - name: Install native build tools
+        if: steps.media3-cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y python3.10 python3.10-dev python3.10-venv autoconf automake autopoint gettext gperf libtool ninja-build pkg-config
 
       - name: Checkout Media3 source
+        if: steps.media3-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
           repository: ciweihaha/media
-          ref: 3c2cbe8ac742c2fe15eff52f03eeb3b1b648848d
+          ref: ${{ env.MEDIA3_REF }}
           path: media3
           fetch-depth: 1
 
       - name: Use GitHub mirrors for libass submodules
+        if: steps.media3-cache.outputs.cache-hit != 'true'
         run: |
           git config --global url."https://github.com/fontconfig/fontconfig".insteadOf https://gitlab.freedesktop.org/fontconfig/fontconfig
           git config --global url."https://github.com/freetype/freetype".insteadOf https://gitlab.freedesktop.org/freetype/freetype
 
       - name: Checkout Media3 libass source
+        if: steps.media3-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
           repository: ciweihaha/media
-          ref: 9dae39e9689ee305c83f94bd11cf3bcecb9d6171
+          ref: ${{ env.MEDIA3_ASS_REF }}
           path: media3-ass
           fetch-depth: 1
           submodules: recursive
 
       - name: Checkout Media3 shim scripts
+        if: steps.media3-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
           repository: ciweihaha/TV
-          ref: 953331b008e53a64e8710728d4cbc2e3ef53d8f3
+          ref: ${{ env.MEDIA3_SHIMS_REF }}
           path: ciwei
           fetch-depth: 1
           sparse-checkout: scripts/media3-stubs
           sparse-checkout-cone-mode: true
 
       - name: Restore unified FFmpeg libs and libmpv.so
+        if: steps.media3-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           APK_DIR="$RUNNER_TEMP/tv-runtime-587"
@@ -145,6 +174,7 @@ jobs:
           done
 
       - name: Patch decoder-ffmpeg CMake to link unified libffmpeg.so
+        if: steps.media3-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -202,9 +232,11 @@ jobs:
           PY
 
       - name: Install Media3 private-API shims
+        if: steps.media3-cache.outputs.cache-hit != 'true'
         run: python3 ciwei/scripts/media3-stubs/install.py --media3 media3 --media3-ass media3-ass
 
-      - name: Pre-download Gradle distributions
+      - name: Pre-download the Media3 Gradle distribution
+        if: steps.media3-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           download_gradle() {
@@ -233,6 +265,30 @@ jobs:
           unzip -q -o "$GRADLE_ZIP" -d "$GRADLE_HOME"
           "$GRADLE_HOME/gradle-9.1.0/bin/gradle" --version
           echo "GRADLE_BIN=$GRADLE_HOME/gradle-9.1.0/bin/gradle" >> "$GITHUB_ENV"
+
+      - name: Pre-download the app Gradle distribution
+        run: |
+          set -euo pipefail
+          download_gradle() {
+            local file="$1" out="$2"
+            local urls=(
+              "https://services.gradle.org/distributions/$file"
+              "https://mirrors.cloud.tencent.com/gradle/$file"
+            )
+            for url in "${urls[@]}"; do
+              echo "Trying $url ..."
+              if curl --fail --location --retry 3 --retry-all-errors --retry-delay 10 \
+                  --connect-timeout 20 --max-time 900 \
+                  --speed-limit 10000 --speed-time 30 -C - \
+                  "$url" --output "$out"; then
+                return 0
+              fi
+              echo "Download failed from $url"
+              rm -f "$out"
+            done
+            echo "::error::Could not download $file from any mirror"
+            return 1
+          }
           APP_GRADLE_ZIP="$RUNNER_TEMP/gradle-9.7.1-bin.zip"
           APP_GRADLE_HOME="$RUNNER_TEMP/gradle-9.7.1"
           download_gradle "gradle-9.7.1-bin.zip" "$APP_GRADLE_ZIP"
@@ -263,6 +319,7 @@ jobs:
           EOF
 
       - name: Build Media3 AARs
+        if: steps.media3-cache.outputs.cache-hit != 'true'
         env:
           GRADLE_OPTS: "-Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000"
         run: |
@@ -316,6 +373,7 @@ jobs:
           find TV/app/libs -maxdepth 1 -type f -name 'lib-*-release.aar' -print | sort
 
       - name: Build libass AAR
+        if: steps.media3-cache.outputs.cache-hit != 'true'
         env:
           GRADLE_OPTS: "-Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000"
         run: |
@@ -345,6 +403,18 @@ jobs:
           test -n "$SOURCE_AAR"
           cp "$SOURCE_AAR" TV/app/libs/lib-exoplayer-libass-release.aar
           ls -la TV/app/libs/
+
+      - name: Keep Media3 libraries for the next run
+        if: steps.media3-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p media3-aars
+          find TV/app/libs -maxdepth 1 -type f -name 'lib-*-release.aar' -exec cp {} media3-aars/ \;
+          test -f media3-aars/lib-ui-release.aar
+          test -f media3-aars/lib-mpvplayer-release.aar
+          test -f media3-aars/lib-decoder-ffmpeg-release.aar
+          test -f media3-aars/lib-exoplayer-libass-release.aar
+          ls -la media3-aars
 
       - name: Configure signing
         run: |
