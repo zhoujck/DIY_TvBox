@@ -43,12 +43,22 @@ jobs:
           printf '%s\n' "8933bad161af4178b1185d1a37fbf41ea5269c55" "d56f5187479451eabf01fb78af6dfcb131a6481e" "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK/licenses/android-sdk-license"
           yes | "$MANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
           set +e
-          "$MANAGER" --sdk_root="$SDK" --install "platforms;android-36" "build-tools;36.1.0" "cmake;3.22.1" "ndk;27.3.13750724" > "$RUNNER_TEMP/sdk.log" 2>&1
+          "$MANAGER" --sdk_root="$SDK" --install "platforms;android-36" "build-tools;37.0.0" "cmake;3.22.1" "ndk;27.3.13750724" > "$RUNNER_TEMP/sdk.log" 2>&1
           code=$?
           tr '\r' '\n' < "$RUNNER_TEMP/sdk.log" | sed '/^$/d' | tail -n 40
           if [ "$code" -ne 0 ]; then
             echo "::error::$(tr '\r' '\n' < "$RUNNER_TEMP/sdk.log" | sed '/^$/d' | tail -n 8 | tr '\n' ' ')"
             exit "$code"
+          fi
+          "$MANAGER" --sdk_root="$SDK" --install "platforms;android-37" > "$RUNNER_TEMP/sdk37.log" 2>&1 || true
+          tr '\r' '\n' < "$RUNNER_TEMP/sdk37.log" | sed '/^$/d' | tail -n 20
+          if [ -d "$SDK/platforms/android-37" ]; then
+            echo "SDK_LEVEL=37" >> "$GITHUB_ENV"
+            echo "::notice::Installed Android platform 37"
+          else
+            echo "SDK_LEVEL=36" >> "$GITHUB_ENV"
+            echo "::warning::$(tr '\r' '\n' < "$RUNNER_TEMP/sdk37.log" | sed '/^$/d' | tail -n 4 | tr '\n' ' ')"
+            "$MANAGER" --sdk_root="$SDK" --install "build-tools;36.1.0"
           fi
 
       - name: Configure signing
@@ -60,18 +70,22 @@ jobs:
             if [ -n "$SDK" ]; then printf 'sdk.dir=%s\n' "$SDK"; fi
           } > TV/local.properties
           sed -i 's/Xmx2048m/Xmx4096m/' TV/gradle.properties
-          sed -i \
-            -e 's/compileSdk = "37"/compileSdk = "36"/' \
-            -e 's/targetSdk = "37"/targetSdk = "36"/' \
-            -e 's/buildTools = "37.0.0"/buildTools = "36.1.0"/' \
-            TV/gradle/libs.versions.toml
+          if [ "${SDK_LEVEL}" != "37" ]; then
+            sed -i \
+              -e 's/compileSdk = "37"/compileSdk = "36"/' \
+              -e 's/targetSdk = "37"/targetSdk = "36"/' \
+              -e 's/buildTools = "37.0.0"/buildTools = "36.1.0"/' \
+              TV/gradle/libs.versions.toml
+          fi
 
       - name: Build leanback release
         working-directory: TV
         run: |
           set +e
           chmod +x gradlew
-          cat > skip-aar-check.init.gradle << 'EOF'
+          GRADLE_ARGS=(-x verifyLeanbackReleaseMpvNative)
+          if [ "${SDK_LEVEL}" != "37" ]; then
+            cat > skip-aar-check.init.gradle << 'EOF'
           gradle.projectsEvaluated {
               rootProject.allprojects {
                   tasks.configureEach { task ->
@@ -81,7 +95,9 @@ jobs:
               }
           }
           EOF
-          ./gradlew :app:assembleLeanbackRelease --no-daemon --stacktrace -I skip-aar-check.init.gradle -x verifyLeanbackReleaseMpvNative -x checkLeanbackReleaseAarMetadata > "$RUNNER_TEMP/gradle.log" 2>&1
+            GRADLE_ARGS+=(-I skip-aar-check.init.gradle -x checkLeanbackReleaseAarMetadata)
+          fi
+          ./gradlew :app:assembleLeanbackRelease --no-daemon --stacktrace "${GRADLE_ARGS[@]}" > "$RUNNER_TEMP/gradle.log" 2>&1
           code=$?
           python3 - "$RUNNER_TEMP/gradle.log" << 'PY'
           import sys
