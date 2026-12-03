@@ -1,0 +1,54 @@
+name: FongMi APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "DIY/fongmi/**"
+      - "diy-fongmi.sh"
+      - ".github/workflows/APK-FongMi.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone FongMi/TV
+        run: git clone -b fongmi --depth=1 https://github.com/FongMi/TV.git TV
+
+      - name: Replace upstream files
+        run: bash diy-fongmi.sh TV
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK packages
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" "cmake;3.22.1"
+          "$SDKMANAGER" "ndk;28.2.13676358" || "$SDKMANAGER" "ndk;27.2.12479018"
+
+      - name: Configure signing
+        run: |
+          cp DIY/TVBoxOSC.jks TV/app/TVBoxOSC.jks
+          printf '%s\n' 'storeFile=TVBoxOSC.jks' 'keyAlias=TVBoxOSC' 'storePassword=TVBoxOSC' > TV/local.properties
+          sed -i 's/Xmx2048m/Xmx4096m/' TV/gradle.properties
+
+      - name: Build leanback release
+        working-directory: TV
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleLeanbackRelease --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fongmi-leanback
+          path: TV/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
