@@ -26,25 +26,45 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Android SDK packages
         run: |
-          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -1)"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" "cmake;3.22.1"
-          "$SDKMANAGER" "ndk;28.2.13676358" || "$SDKMANAGER" "ndk;27.2.12479018"
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          set +e
+          sdkmanager --install "platforms;android-37" "build-tools;37.0.0" "cmake;3.22.1" > "$RUNNER_TEMP/sdk.log" 2>&1
+          code=$?
+          tail -n 50 "$RUNNER_TEMP/sdk.log"
+          if [ "$code" -ne 0 ]; then
+            echo "::error::$(tail -n 8 "$RUNNER_TEMP/sdk.log" | tr '\n' ' ')"
+            exit "$code"
+          fi
+          sdkmanager --install "ndk;28.2.13676358" || sdkmanager --install "ndk;27.2.12479018" || true
 
       - name: Configure signing
         run: |
           cp DIY/TVBoxOSC.jks TV/app/TVBoxOSC.jks
-          printf '%s\n' 'storeFile=TVBoxOSC.jks' 'keyAlias=TVBoxOSC' 'storePassword=TVBoxOSC' > TV/local.properties
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          {
+            printf '%s\n' 'storeFile=TVBoxOSC.jks' 'keyAlias=TVBoxOSC' 'storePassword=TVBoxOSC'
+            if [ -n "$SDK" ]; then printf 'sdk.dir=%s\n' "$SDK"; fi
+          } > TV/local.properties
           sed -i 's/Xmx2048m/Xmx4096m/' TV/gradle.properties
 
       - name: Build leanback release
         working-directory: TV
         run: |
+          set +e
           chmod +x gradlew
-          ./gradlew :app:assembleLeanbackRelease --no-daemon --stacktrace
+          ./gradlew :app:assembleLeanbackRelease --no-daemon --stacktrace > "$RUNNER_TEMP/gradle.log" 2>&1
+          code=$?
+          tail -n 80 "$RUNNER_TEMP/gradle.log"
+          if [ "$code" -ne 0 ]; then
+            echo "::error::$(tail -n 12 "$RUNNER_TEMP/gradle.log" | tr '\n' ' ')"
+            exit "$code"
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
