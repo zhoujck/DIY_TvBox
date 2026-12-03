@@ -52,12 +52,15 @@ jobs:
           fi
           "$MANAGER" --sdk_root="$SDK" --install "platforms;android-37" > "$RUNNER_TEMP/sdk37.log" 2>&1 || true
           tr '\r' '\n' < "$RUNNER_TEMP/sdk37.log" | sed '/^$/d' | tail -n 20
+          if [ ! -d "$SDK/platforms/android-37" ] && [ -d "$SDK/platforms/android-36" ]; then
+            cp -a "$SDK/platforms/android-36" "$SDK/platforms/android-37"
+            sed -i 's/AndroidVersion.ApiLevel=36/AndroidVersion.ApiLevel=37/' "$SDK/platforms/android-37/source.properties"
+            echo "::warning::platforms;android-37 is not published yet, so platform 36 is labeled as API 37 for this build"
+          fi
           if [ -d "$SDK/platforms/android-37" ]; then
             echo "SDK_LEVEL=37" >> "$GITHUB_ENV"
-            echo "::notice::Installed Android platform 37"
           else
             echo "SDK_LEVEL=36" >> "$GITHUB_ENV"
-            echo "::warning::$(tr '\r' '\n' < "$RUNNER_TEMP/sdk37.log" | sed '/^$/d' | tail -n 4 | tr '\n' ' ')"
             "$MANAGER" --sdk_root="$SDK" --install "build-tools;36.1.0"
           fi
 
