@@ -432,11 +432,11 @@ jobs:
           } > TV/local.properties
           sed -i 's/Xmx2048m/Xmx4096m/' TV/gradle.properties
 
-      - name: Build leanback release
+      - name: Build leanback and mobile releases
         run: |
           set +e
           set -o pipefail
-          "$GRADLE_BIN_APP" -p TV :app:assembleLeanbackRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          "$GRADLE_BIN_APP" -p TV :app:assembleLeanbackRelease :app:assembleMobileRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"
           code=$?
           python3 - "$RUNNER_TEMP/gradle.log" << 'PY'
           import sys
@@ -458,6 +458,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: fongmi-leanback
+          name: fongmi
           path: TV/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
