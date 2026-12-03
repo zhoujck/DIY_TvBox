@@ -31,7 +31,9 @@ jobs:
         run: git clone -b fongmi --depth=1 https://github.com/FongMi/TV.git TV
 
       - name: Replace upstream files
-        run: bash diy-fongmi.sh TV
+        run: |
+          bash diy-fongmi.sh TV
+          sed -i 's/seekToPreloadedMediaItem/seekTo/' TV/app/src/main/java/com/fongmi/android/tv/player/exo/ExoPlayerEngine.java
 
       - name: Restore compiled Media3 libraries
         id: media3-cache
